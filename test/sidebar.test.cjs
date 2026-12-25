@@ -20,7 +20,8 @@ test('linked webview renders reply stats without forwarding message content', as
   t.mock.method(cli,'executable',()=> 'mock.exe');
   t.mock.method(cli,'pair',async()=>new URL('http://127.0.0.1:28894/auth/connect/demo'));
   t.mock.method(cli,'linkedPage',async()=>'');
-  t.mock.method(require('../dist/sessionView'),'sessionView',async()=>({base:new URL('http://127.0.0.1:1234/demo/'),open:()=>'',dispose(){}}));
+  let opened;
+  t.mock.method(require('../dist/sessionView'),'sessionView',async()=>({base:new URL('http://127.0.0.1:1234/demo/'),open:(_,id)=>{opened=id;return ''},dispose(){}}));
   const proto=require('../dist/workspace').WorkspaceChat.prototype;
   t.mock.method(proto,'open',async()=>({id:'ses_example',title:'test'}));
   const writes=[];
@@ -28,6 +29,7 @@ test('linked webview renders reply stats without forwarding message content', as
   const calls=[];
   t.mock.method(proto,'displaySession',async function(id){
     if(id==='ses_slow') await new Promise(resolve=>{resolveSlow=resolve});
+    if(id==='ses_missing') throw Error('deleted');
     return {chat:{root:'D:\\other',usage:this.usage,update:this.update},session:{id,title:'Other'}};
   });
   t.mock.method(proto,'usage',async(session,force,includeHistory)=>{
@@ -35,7 +37,8 @@ test('linked webview renders reply stats without forwarding message content', as
     return {cost:includeHistory?0:8.45,items:includeHistory?[{seconds:211,end:Date.now(),rate:59.4,cost:1.61,content:'private text'}]:undefined};
   });
   const ext=require('../dist/extension');
-  ext.activate({subscriptions:[],workspaceState:{get:()=>null,update:listen}});
+  const saved=new Map();
+  ext.activate({subscriptions:[],workspaceState:{get:key=>saved.get(key),update:async(k,v)=>saved.set(k,v)}});
   const webview={onDidReceiveMessage(fn){receive=fn;return listen()},postMessage(data){
     if(data.usage) latest=data.usage;
     assert.ok(!JSON.stringify(data).includes('private text'));
@@ -93,4 +96,27 @@ test('linked webview renders reply stats without forwarding message content', as
   await receive({session:'ses_other'});
   assert.equal(writes.at(-1)[0],'ses_example');
   assert.equal(shared.selection.text,'code');
+  const key='ocov.pin:c:\\example';
+  choice=undefined;await receive('pin');
+  assert.equal(saved.get(key),undefined);
+  choice='固定する';await receive('pin');
+  assert.equal(saved.get(key),'ses_other');
+  assert.equal(writes.at(-1)[0],'ses_other');
+  follow=true;
+  await receive({session:'ses_example'});
+  assert.equal(writes.at(-1)[0],'ses_other');
+  assert.equal(shared.selection.text,'code');
+  assert.equal(calls.at(-1)[0],'ses_example');
+  await receive('reload');await receive('ready');
+  assert.equal(opened,'ses_other');
+  assert.equal(writes.at(-1)[0],'ses_other');
+  await receive({session:'ses_example'});
+  choice='固定解除';await receive('pin');
+  assert.equal(saved.get(key),undefined);
+  assert.deepEqual(writes.at(-2),['ses_other',undefined]);
+  assert.equal(writes.at(-1)[0],'ses_example');
+  saved.set(key,'ses_missing');
+  await receive('reload');await receive('ready');await receive({session:'ses_example'});
+  assert.equal(shared,undefined);
+  assert.equal(saved.get(key),'ses_missing');
 });

@@ -2,7 +2,7 @@
   "name": "open-code-on-vscode",
   "displayName": "Open Code On VSCode",
   "publisher": "libert-liberta",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Open the local OpenCode V2 web app in the VS Code sidebar. Unofficial Windows integration.",
   "license": "MIT",
   "icon": "resources/icon.png",

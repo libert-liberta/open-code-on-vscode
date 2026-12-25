@@ -18,6 +18,14 @@ This is an unofficial personal project. It is not affiliated with or endorsed by
 
 **Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the linked folder, first local folder or home directory.
 
+## Pin an existing chat (0.3.3)
+
+1. Open the chat in the sidebar. Chats created on desktop and in other projects are supported.
+2. Select **Pin this chat**, verify the source folder, chat title, working directory and ID, then choose **Pin**.
+3. Check **Pinned** above the chat. Context keeps going to that chat when you view another one. Usage tracks the displayed chat.
+
+VS Code remembers the ID per folder in workspace state and reopens it on reconnect. Pinning preserves the original session, history, costs and OpenCode working directory. Sharing pauses if the pin cannot be restored. **Unpin** resumes the `ocov.followSession` setting. **Context sharing** can stop sharing while retaining the pin.
+
 ## Editor, Problems and terminal context (0.3.0)
 
 Opening the sidebar in a trusted local folder links the chat to that folder. Context continues to update while the view is hidden. Switching workspace roots switches chats. Updates do not submit a prompt. Check the sidebar summary before asking a question.

@@ -38,7 +38,7 @@ function page(url?: URL, status = '', session?:Session, track=false) {
     <button id="reload">${t('Reconnect','再接続')}</button>
     <button id="browser">${t('Browser','ブラウザー')}</button>
     <button id="terminal">${t('Terminal','ターミナル')}</button>
-    ${session ? `<button id="choose">${t('Link chat','連携先')}</button><button id="toggle">${t('Context sharing','情報共有')}</button><button id="failure">${t('Terminal error','端末エラー')}</button>` : ''}
+    ${session ? `<button id="choose">${t('Link chat','連携先')}</button><button id="pin">${t('Pin this chat','この会話を固定')}</button><button id="toggle">${t('Context sharing','情報共有')}</button><button id="failure">${t('Terminal error','端末エラー')}</button>` : ''}
   </nav><div class="details"><div id="info" role="status"></div>
   ${session||track?`<button id="usage" title="${t('Refresh usage','使用量を更新')}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" opacity=".45"/><circle id="arc" cx="8" cy="8" r="7" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span>— · —</span></button>`:''}</div>
   ${url ? `<iframe title="OpenCode V2" referrerpolicy="no-referrer" ${session||track?'':`src="${url.href}"`}></iframe>` : `<p role="status">${status}</p>`}
@@ -53,6 +53,8 @@ function page(url?: URL, status = '', session?:Session, track=false) {
       }
       ${url && (session||track) ? `if(event.data?.navigate?.startsWith('${url.origin}/')) document.querySelector('iframe').src=event.data.navigate;` : ''}
       if(typeof event.data?.info==='string') document.getElementById('info').textContent=event.data.info;
+      const pin=document.getElementById('pin');
+      if(pin && typeof event.data?.pinned==='boolean') pin.textContent=event.data.pinned?'${t('Unpin','固定解除')}':'${t('Pin this chat','この会話を固定')}';
       const usage=event.data?.usage, button=document.getElementById('usage');
       if(button && usage){
         button.querySelector('span').textContent=usage.label;
@@ -87,7 +89,11 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   let shell:Awaited<ReturnType<typeof sessionView>>|undefined;
   let displayed:typeof linked;
   let recipient:typeof linked;
-  const destination=()=>linked && (config().get('followSession',true)?(shell?displayed:undefined):linked);
+  let pinId:string|undefined;
+  let pinned:typeof linked;
+  const pinKey=(root:string)=>'ocov.pin:'+root.toLowerCase();
+  const follows=()=>!pinId && config().get('followSession',true);
+  const destination=()=>linked && (pinId?pinned:follows()?(shell?displayed:undefined):linked);
   let requested='';
   let generation=0;
   let queue=Promise.resolve();
@@ -102,7 +108,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     requested=id;
     const n=++generation;
     displayed=undefined;
-    if (linked && config().get('followSession',true)) {
+    if (linked && follows()) {
       resetTerminal();
       show(t('Sharing paused','共有待機中'));
       const cleanup=schedule(unlink);
@@ -112,10 +118,10 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     void web.postMessage({usage:meter(undefined,undefined,ja),replies:[]});
     if (!id) return;
     try {
-      const target=owner && id===owner.session.id?owner:await (owner?.chat??new WorkspaceChat(cli(),homedir())).displaySession(id);
+      const target=pinned?.session.id===id?pinned:owner && id===owner.session.id?owner:await (owner?.chat??new WorkspaceChat(cli(),homedir())).displaySession(id);
       if (n!==generation || disposed || owner!==linked) return;
       displayed=target;
-      await Promise.all([refreshUsage(true),owner && config().get('followSession',true)?schedule(sync):undefined]);
+      await Promise.all([refreshUsage(true),owner && follows()?schedule(sync):undefined]);
     } catch {
       if(n===generation && !disposed && view.visible) usageTimer=setTimeout(()=>void refreshUsage(true),12000);
     }
@@ -131,7 +137,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     let usage=meter(undefined,undefined,ja);
     let replies:{end:number;label:string}[]=[];
     try {
-      const {context,cost,items}=await target.chat.usage(target.session,force,target===linked);
+      const {context,cost,items}=await target.chat.usage(target.session,force,target===(pinned??linked));
       usage=meter(context,cost,ja);
       usage.description=target.session.title+'\n'+usage.description;
       replies=(items??[]).map(r=>({end:r.end,label:replyLabel(r,ja)}));
@@ -158,13 +164,14 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   };
   function show(value:string) {
     info=value;
-    if (!disposed) void web.postMessage({info});
+    if (!disposed) void web.postMessage({info,pinned:!!pinId});
   }
   async function clear() {
     clearTimeout(usageTimer);
     generation++;requested='';displayed=undefined;reading=undefined;
     shell?.dispose();shell=undefined;
     resetTerminal();
+    pinId=undefined;pinned=undefined;
     linked=undefined;
     await unlink();
   }
@@ -183,13 +190,13 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     const target=destination();
     if(recipient && recipient!==target) await unlink();
     if(disposed || target!==destination()) return;
-    if(!target) return show(t('Sharing paused','共有待機中'));
+    if(!target) return show(pinId?t('Pinned chat unavailable. Sharing paused. Reconnect or unpin.','固定先を取得できません。共有停止中です。再接続または固定解除してください。'):t('Sharing paused','共有待機中'));
     const {chat,session}=target;
     const enabled=sharing() && folder()?.uri.fsPath===root;
     const data=enabled?editorContext(vscode,root,config()):{};
     if (enabled && approved && failure && terminalMode()!=='off') data.terminal=failure;
     if(Object.keys(data).length && root.toLowerCase()!==chat.root.toLowerCase()) data.workspaceRoot=root;
-    const label=t('Share to: ','共有先: ')+`${basename(root)} → ${session.title}\n`;
+    const label=(pinId?t('Pinned: ','固定先: '):t('Share to: ','共有先: '))+`${basename(root)} → ${session.title}\n`;
     try {
       if(enabled || recipient) {
         recipient=target;
@@ -224,6 +231,11 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
         const session=await chat.open(selection ?? state.get<string>(key));
         await state.update(key,session.id);
         linked={chat,session};
+        pinId=state.get<string>(pinKey(root));
+        if(pinId) {
+          pinned=pinId===session.id?linked:await chat.displaySession(pinId).catch(()=>undefined);
+          if(pinned?.session.time?.archived) pinned=undefined;
+        }
       }
       if (disposed) return;
       info='';
@@ -239,6 +251,29 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   function schedule(job:()=>Promise<void>) {
     queue=queue.then(job).catch(()=>show(t('Sync failed. Check the linked chat.','同期に失敗しました。連携先を確認してください。')));
     return queue;
+  }
+  async function togglePin() {
+    const owner=linked,previous=pinId,target=displayed;
+    if(!owner) return;
+    const root=owner.chat.root;
+    if(!previous && (!shell || !target || target.session.time?.archived)) {
+      return vscode.window.showInformationMessage(t('Open an active chat and wait for its usage to load.','有効な会話を開き、使用量が読み込まれてからお試しください。'));
+    }
+    const confirm=previous?t('Unpin','固定解除'):t('Pin','固定する');
+    const answer=await vscode.window.showWarningMessage(previous?
+      t('Unpin and resume your sharing settings?','固定を解除し、通常の共有設定に戻しますか？'):
+      t('Keep sharing with this chat even when viewing other chats?','別の会話を開いても、この会話への共有を続けますか？'),
+      {modal:true,detail:previous?(pinned?.session.title??previous):`${root} → ${target!.session.title}\n${target!.chat.root}\n${target!.session.id}`},confirm);
+    if(answer!==confirm) return;
+    return schedule(async()=>{
+      if(disposed || owner!==linked || previous!==pinId || folder()?.uri.fsPath!==root || (!previous && target!==displayed)) return;
+      const next=previous?undefined:target;
+      await state.update(pinKey(root),next?.session.id);
+      resetTerminal();
+      pinned=next;pinId=next?.session.id;
+      await sync();
+      void refreshUsage(true);
+    });
   }
   let timer:NodeJS.Timeout|undefined;
   let queued=false;
@@ -285,10 +320,11 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
         const link=pending, target=linked;
         pending=undefined;
         try {
-          const navigate=shell?shell.open(link,target?.session.id):await linkedPage(link,target!.session.id);
+          const start=pinned??target;
+          const navigate=shell?shell.open(link,start?.session.id):await linkedPage(link,start!.session.id);
           if (target===linked && !disposed) {
-            await web.postMessage({navigate,info});
-            if (!shell && target) void display(target.session.id);
+            await web.postMessage({navigate,info,pinned:!!pinId});
+            if (!shell && start) void display(start.session.id);
           }
         } catch {
           if (target===linked && !disposed) {
@@ -302,7 +338,9 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
       if (action === 'usage') return refreshUsage(true);
       if (action === 'toggle') return config().update('shareActiveFile',!sharing(),vscode.ConfigurationTarget.Global);
       if (action === 'failure') return terminalReview();
+      if (action === 'pin') return togglePin();
       if (action === 'choose' && linked) {
+        if(pinId) return vscode.window.showInformationMessage(t('Unpin before changing the linked chat.','連携先を変更するには、先に固定を解除してください。'));
         const current=linked;
         const options=(await current.chat.list()).map(s=>({label:s.title,description:s.id,id:s.id}));
         const pick=await vscode.window.showQuickPick([{label:t('New linked chat','新しい連携チャット'),id:'',description:''},...options],{placeHolder:current.chat.root});

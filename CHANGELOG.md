@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Pin an existing OpenCode chat per workspace folder, including chats from other projects. Restore the pin on reconnect and pause sharing if the pinned chat is unavailable.
+
 ## 0.3.2
 
 - Follow the displayed session for context sharing by default, including across projects. Reset terminal approval on switches. Disable `ocov.followSession` to pin sharing to the workspace chat.
