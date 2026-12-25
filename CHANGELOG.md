@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Move the displayed session to another project directory with confirmation. Restore workspace-only context sharing and remove pinning and automatic following.
+
 ## 0.3.3
 
 - Pin an existing OpenCode chat per workspace folder, including chats from other projects. Restore the pin on reconnect and pause sharing if the pinned chat is unavailable.
