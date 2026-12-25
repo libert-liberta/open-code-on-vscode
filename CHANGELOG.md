@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Select the source session explicitly and recheck its directory. Offer to link sessions already in the workspace.
+
 ## 0.4.0
 
 - Move the displayed session to another project directory with confirmation. Restore workspace-only context sharing and remove pinning and automatic following.

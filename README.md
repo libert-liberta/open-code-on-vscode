@@ -18,9 +18,9 @@ This is an unofficial personal project. It is not affiliated with or endorsed by
 
 **Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the linked folder, first local folder or home directory.
 
-## Change a session's project (0.4.0)
+## Change a session's project (0.4.1)
 
-Open the chat in the sidebar and wait for the reply to finish. Choose **Change project**, select a local folder, verify the title, ID and both paths, then select **Move session**. OpenCode changes the existing session's working directory across clients. Files stay in place.
+After the reply finishes, choose **Change project**. Select a session by title, directory or ID from up to 100 recent chats plus the displayed chat. Select a local folder, verify both paths, then select **Move session**. Chats already in the workspace can be linked directly. Moving changes the working directory across clients. Files stay in place.
 
 Moving into the active VS Code folder links that chat. Moving the linked chat out pauses sharing until reconnect. For pending moves, use **Link chat** after completion. Pinning and `ocov.followSession` have been removed. Editor context is shared only with the linked chat in the same folder.
 

@@ -260,29 +260,44 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     await schedule(sync);
   }
   async function changeProject() {
-    const target=displayed,owner=linked;
-    if(!target || !shell || vscode.env.remoteName || !vscode.workspace.isTrusted) {
+    const owner=linked,visible=displayed;
+    if(!shell || vscode.env.remoteName || !vscode.workspace.isTrusted) {
       return vscode.window.showInformationMessage(t('Open a session in a trusted local window first.','信頼済みのローカルウィンドウで会話を開いてください。'));
     }
-    const {chat,session}=target;
+    const source=owner?.chat??visible?.chat??new WorkspaceChat(cli(),homedir());
+    const recent=await source.recentSessions();
+    if(visible && !recent.some(s=>s.id===visible.session.id)) recent.unshift(visible.session);
+    const pick=await vscode.window.showQuickPick(recent.map(s=>({label:s.title,description:s.location?.directory,detail:s.id,id:s.id})),{
+      placeHolder:t('Choose the session to move by title, folder or ID','移動する会話を選択（会話名・フォルダー・IDで検索）'),matchOnDescription:true,matchOnDetail:true});
+    if(!pick || disposed || owner!==linked) return;
+    const {chat,session}=await source.displaySession(pick.id);
+    const movingLink=owner?.session.id===session.id;
     const [dir]=await vscode.window.showOpenDialog({canSelectFolders:true,canSelectFiles:false,canSelectMany:false,
       defaultUri:folder()?.uri??vscode.Uri.file(chat.root),openLabel:t('Select project folder','移動先のフォルダーを選択')})??[];
     if(!dir || dir.scheme!=='file') return;
-    if(!win32.relative(chat.root,dir.fsPath)) return vscode.window.showInformationMessage(t('Already in this folder.','既にこのフォルダーに所属しています。'));
     const link=owner && !win32.relative(owner.chat.root,dir.fsPath);
+    if(!win32.relative(chat.root,dir.fsPath)) {
+      const message=`${session.title}\n${chat.root}\n`+t('Already in this folder.','既にこのフォルダーに所属しています。');
+      if(!link || (movingLink && !suspended)) return vscode.window.showInformationMessage(message);
+      const use=t('Link this chat','この会話を連携先にする');
+      if(await vscode.window.showInformationMessage(message,use)===use) return schedule(async()=>{
+        if(owner===linked && folder()?.uri.fsPath===owner.chat.root) await refresh(session.id);
+      });
+      return;
+    }
     const confirm=t('Move session','移動する');
     const effect=link?t('This chat will become the workspace link.','移動後、この会話が VS Code の連携先になります。'):
-      target===owner?t('Sharing will pause until reconnect.','再接続まで情報共有を停止します。'):'';
+      movingLink?t('Sharing will pause until reconnect.','再接続まで情報共有を停止します。'):'';
     const answer=await vscode.window.showWarningMessage(t('Move this session to a different project?','この会話の所属プロジェクトを変更しますか？'),
       {modal:true,detail:`${session.title}\n${session.id}\n${chat.root}\n→ ${dir.fsPath}\n${effect}\n`+t('Files stay in place. The working directory changes for all clients.','ファイルは移動しません。ほかの端末でも会話の作業場所が変わります。')},confirm);
     if(answer!==confirm) return;
     return schedule(async()=>{
-      if(disposed || displayed!==target || linked!==owner || folder()?.uri.fsPath!==owner?.chat.root) return;
+      if(disposed || linked!==owner || folder()?.uri.fsPath!==owner?.chat.root) return;
       try {
         const result=await chat.move(session,dir.fsPath,async()=>{
-          if(disposed || displayed!==target) throw Error('Session changed');
-          if(target!==owner) return;
-          await chat.update(session);
+          if(disposed) throw Error('Session changed');
+          if(!movingLink || !owner) return;
+          await owner.chat.update(owner.session);
           suspended=true;capture.reset();failure=undefined;approved=false;
           show(t('Sharing paused. Reconnect to resume.','共有停止中。再接続で再開します。'));
         });
@@ -293,7 +308,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
           void vscode.window.showInformationMessage(t('Move requested. Check the project after the session is idle.','移動を依頼しました。処理完了後に所属先を確認してください。'));return;
         }
         if(link && !disposed && folder()?.uri.fsPath===owner.chat.root) await refresh(session.id);
-        else if(displayed===target) {displayed=undefined;void display(session.id);}
+        else if(displayed?.session.id===session.id) {displayed=undefined;void display(session.id);}
         void vscode.window.showInformationMessage(t('Session moved to ','会話の移動先: ')+dir.fsPath);
       } catch {
         void vscode.window.showErrorMessage(t('Could not verify the move. Check the session directory and reconnect.','移動を確認できませんでした。会話の所属先を確認し、再接続してください。'));

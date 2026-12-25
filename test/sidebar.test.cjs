@@ -26,7 +26,8 @@ test('linked webview renders reply stats without forwarding message content', as
   t.mock.method(proto,'open',async id=>({id:opened=id??'ses_example',title:'test'}));
   t.mock.method(proto,'update',async(_,data)=>{shared=data});
   const calls=[];
-  t.mock.method(proto,'displaySession',async function(id){return {chat:{root:'D:\\other',usage:this.usage,move:async()=>{moves++;return 'moved'}},session:{id,title:'Other'}}});
+  t.mock.method(proto,'recentSessions',async()=>[{id:'ses_other',title:'Other',location:{directory:'D:\\other'}}]);
+  t.mock.method(proto,'displaySession',async function(id){return {chat:{root:moves?'C:\\example':'D:\\other',usage:this.usage,move:async()=>{moves++;return 'moved'}},session:{id,title:'Other'}}});
   t.mock.method(proto,'usage',async(session,force,includeHistory)=>{
     calls.push([session.id,force,includeHistory]);
     return {cost:includeHistory?0:8.45,items:includeHistory?[{seconds:211,end:Date.now(),rate:59.4,cost:1.61,content:'private text'}]:undefined};
@@ -71,10 +72,11 @@ test('linked webview renders reply stats without forwarding message content', as
   assert.equal(shared.terminal,undefined);
   vscode.window.showOpenDialog=async()=>[vscode.workspace.workspaceFolders[0].uri];
   vscode.window.showInformationMessage=listen;
-  await receive({session:'ses_other'});
+  vscode.window.showQuickPick=async items=>items.find(i=>i.id==='ses_other');
   choice=undefined;await receive('move');
   assert.equal(moves,0);
   choice='移動する';await receive('move');
   assert.equal(moves,1);
   assert.equal(opened,'ses_other');
+  await receive('move');assert.equal(moves,1);
 });

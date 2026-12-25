@@ -66,6 +66,11 @@ export class WorkspaceChat {
     return result?.id===session.id && matches(result,directory)?'moved':'pending';
   }
 
+  async recentSessions():Promise<Session[]> {
+    const items:Session[]=await this.api('get','/api/session?archived=false&parentID=null&limit=100&order=desc');
+    return items.filter(s=>s.location?.directory && matches(s,s.location.directory));
+  }
+
   // Display-only lookup. Never use this session for editor or terminal sharing.
   async displaySession(id:string) {
     if(!/^ses_[A-Za-z0-9_-]+$/.test(id)) throw new Error('Invalid session');
