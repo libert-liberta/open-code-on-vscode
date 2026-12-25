@@ -14,7 +14,7 @@ export function meter(context:ContextUsage|undefined, cost:number|undefined, ja:
   const tokens=count===undefined?'—':count<1000?String(count):count<999500?`${Math.round(count/1000)}k`:`${+(count/1e6).toFixed(2)}M`;
   const dollars=valid(cost)?`$${cost.toFixed(2)}`:'—';
   const full=(n?:number)=>n?.toLocaleString('en-US')??'—';
-  const description=`${ja?'連携先のコンテキスト':'Linked chat context'}: ${full(count)} / ${full(limit)} ${percent===undefined?'':`(${percent}%)`}\n`+
+  const description=`${ja?'コンテキスト':'Context'}: ${full(count)} / ${full(limit)} ${percent===undefined?'':`(${percent}%)`}\n`+
     `${ja?'会話の累計料金':'Session cost'}: ${dollars} USD`;
   return {label:`${tokens} · ${dollars}`,percent,description};
 }

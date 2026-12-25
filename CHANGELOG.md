@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Refresh token and cost totals when the visible session changes or the sidebar reopens. Keep editor sharing bound to the explicitly linked chat.
+
 ## 0.3.0
 
 - Share the primary selection (including unsaved text), cursor and workspace diagnostics by default in linked chats.

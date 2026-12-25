@@ -54,7 +54,15 @@ export class WorkspaceChat {
 
   private cached?:{stamp:string;context:ContextUsage};
 
-  async usage(session:Session,force=false) {
+  // Display-only lookup. Never use this session for editor or terminal sharing.
+  async displaySession(id:string) {
+    if(!/^ses_[A-Za-z0-9_-]+$/.test(id)) throw new Error('Invalid session');
+    const session:Session=await this.api('get','/api/session/'+id);
+    if(session?.id!==id || !session.location?.directory) throw new Error('Unknown session');
+    return {chat:new WorkspaceChat(this.cli,session.location.directory),session};
+  }
+
+  async usage(session:Session,force=false,includeHistory=true) {
     if (!matches(session,this.root)) throw new Error('Workspace mismatch');
     const current=await this.api('get','/api/session/'+session.id);
     if (!matches(current,this.root) || current.id!==session.id) throw new Error('Session changed');
@@ -73,6 +81,7 @@ export class WorkspaceChat {
       }
     }
     const busy=(current.time?.busy??0)>(current.time?.idle??0);
+    if(!includeHistory) return {context:this.cached?.context,cost,items:undefined};
     const historyStamp=JSON.stringify([session.id,current.time?.idle,current.cost,current.tokens]);
     if (force || !this.history || (!busy && this.history.stamp!==historyStamp)) {
       const items=await this.recentReplies(session.id).catch(()=>undefined);

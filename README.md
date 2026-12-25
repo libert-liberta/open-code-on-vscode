@@ -36,7 +36,9 @@ Use **Context sharing** to toggle the master switch across windows. Turn off `oc
 
 ## Usage meter (0.2.1)
 
-The ring shows the linked chat's latest measured context as a percentage of the model limit. `131k · $8.45` means about 131,000 context tokens and $8.45 in cumulative costs reported by OpenCode, including up to 100 direct child sessions when available. It is not an invoice. Hover for exact counts, or click to refresh. The meter checks every 12 seconds while visible. A dash means a reading is unavailable. Use **Link chat** to change the measured session.
+The ring shows the displayed chat's latest measured context as a percentage of the model limit. `131k · $8.45` means about 131,000 context tokens and $8.45 in cumulative costs reported by OpenCode, including up to 100 direct child sessions when available. It is not an invoice. Hover for the session title and exact counts, or click to refresh. The meter refreshes on session changes, on reopening the sidebar and every 12 seconds while visible. A dash means a reading is unavailable.
+
+Since 0.3.1 the extension serves the web app's entry page on a temporary loopback port to observe the active session ID. The app still connects directly to OpenCode. If this fails to start, only the linked session is measured. The **Linked** label identifies where editor context is sent. Opening a different chat does not move that link; reply history is hidden outside the linked chat.
 
 ### Reply costs (0.2.2)
 

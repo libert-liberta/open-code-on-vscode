@@ -7,6 +7,7 @@ import {Session, WorkspaceChat} from './workspace';
 import {captureFailures,editorContext,TerminalFailure,TerminalMode} from './context';
 import {meter} from './usage';
 import {replyLabel} from './replies';
+import {sessionView} from './sessionView';
 
 const ja = vscode.env.language.startsWith('ja');
 const t = (en: string, jp: string) => ja ? jp : en;
@@ -14,7 +15,7 @@ const cli = () => executable(vscode.workspace.getConfiguration('ocov').get<strin
 const error = t('Check ocov.executable and run opencode service status in Windows.',
   'ocov.executable の設定と Windows での opencode service status の結果を確認してください。');
 
-function page(url?: URL, status = '', session?:Session) {
+function page(url?: URL, status = '', session?:Session, track=false) {
   const nonce = randomBytes(18).toString('hex');
   return `<!doctype html><html lang="${ja ? 'ja' : 'en'}"><head><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${url?.origin ?? "'none'"}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
@@ -26,7 +27,7 @@ function page(url?: URL, status = '', session?:Session) {
     iframe{width:100%;min-height:0;flex:1;border:0}p{padding:10px}
     .details{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:0 8px 6px}
     #info{flex:1 1 135px;min-width:0;overflow-wrap:anywhere;font-size:12px;white-space:pre-line}
-    #usage{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:4px 0;color:var(--vscode-descriptionForeground);background:none;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    #usage{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:4px 0;color:var(--vscode-descriptionForeground);background:none;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}
     #usage:hover,#usage:focus-visible{color:var(--vscode-foreground)}
     #usage svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;transform:rotate(-90deg)}
     #arc{stroke:var(--vscode-foreground);transition:stroke-dashoffset .25s}
@@ -39,15 +40,18 @@ function page(url?: URL, status = '', session?:Session) {
     <button id="terminal">${t('Terminal','ターミナル')}</button>
     ${session ? `<button id="choose">${t('Link chat','連携先')}</button><button id="toggle">${t('Context sharing','情報共有')}</button><button id="failure">${t('Terminal error','端末エラー')}</button>` : ''}
   </nav><div class="details"><div id="info" role="status"></div>
-  ${session?`<button id="usage" title="${t('Refresh usage','使用量を更新')}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" opacity=".45"/><circle id="arc" cx="8" cy="8" r="7" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span>— · —</span></button>`:''}</div>
-  ${url ? `<iframe title="OpenCode V2" referrerpolicy="no-referrer" ${session?'':`src="${url.href}"`}></iframe>` : `<p role="status">${status}</p>`}
+  ${session||track?`<button id="usage" title="${t('Refresh usage','使用量を更新')}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" opacity=".45"/><circle id="arc" cx="8" cy="8" r="7" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span>— · —</span></button>`:''}</div>
+  ${url ? `<iframe title="OpenCode V2" referrerpolicy="no-referrer" ${session||track?'':`src="${url.href}"`}></iframe>` : `<p role="status">${status}</p>`}
   ${session?`<details id="replies" hidden><summary></summary><div></div></details>`:''}
   <script nonce="${nonce}">
     const api=acquireVsCodeApi();
     for(const button of document.querySelectorAll('button')) button.onclick=()=>api.postMessage(button.id);
     window.addEventListener('message',event=>{
-      if(event.source===document.querySelector('iframe')?.contentWindow) return;
-      ${url && session ? `if(event.data?.navigate?.startsWith('${url.origin}/?')) document.querySelector('iframe').src=event.data.navigate;` : ''}
+      if(event.source===document.querySelector('iframe')?.contentWindow){
+        ${url && track ? `if(event.origin==='${url.origin}' && typeof event.data?.ocovSession==='string') api.postMessage({session:event.data.ocovSession});` : ''}
+        return;
+      }
+      ${url && (session||track) ? `if(event.data?.navigate?.startsWith('${url.origin}/')) document.querySelector('iframe').src=event.data.navigate;` : ''}
       if(typeof event.data?.info==='string') document.getElementById('info').textContent=event.data.info;
       const usage=event.data?.usage, button=document.getElementById('usage');
       if(button && usage){
@@ -62,7 +66,7 @@ function page(url?: URL, status = '', session?:Session) {
         if(!items.length) return;
         const summary=history.querySelector('summary');
         summary.textContent='${t('Last reply','直近の回答')} · '+items[0].label;
-        summary.title='${t('Linked chat · Recent reply costs (USD)','連携先の回答別料金（米ドル）')}';
+        summary.title='${t('Recent reply costs (USD)','表示中の回答別料金（米ドル）')}';
         history.querySelector('div').replaceChildren(...items.map(item=>{
           const row=document.createElement('section'),date=document.createElement('time'),text=document.createElement('span');
           date.textContent=new Date(item.end).toLocaleString('${ja?'ja-JP':'en-US'}',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -71,7 +75,7 @@ function page(url?: URL, status = '', session?:Session) {
         }));
       }
     });
-    ${url && session ? `api.postMessage('ready');` : ''}
+    ${url && (session||track) ? `api.postMessage('ready');` : ''}
   </script></body></html>`;
 }
 
@@ -80,25 +84,53 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   web.options = {enableScripts:true, localResourceRoots:[]};
   let disposed=false;
   let linked:{chat:WorkspaceChat,session:Session}|undefined;
+  let shell:Awaited<ReturnType<typeof sessionView>>|undefined;
+  let displayed:typeof linked;
+  let requested='';
+  let generation=0;
   let queue=Promise.resolve();
   let info='';
   let pending:URL|undefined;
   let usageTimer:NodeJS.Timeout|undefined;
   let reading:typeof linked;
+  async function display(id:string) {
+    const owner=linked;
+    if (disposed || (id && !/^ses_[A-Za-z0-9_-]+$/.test(id))) return;
+    if (requested===id && displayed) return;
+    requested=id;
+    const n=++generation;
+    displayed=undefined;
+    clearTimeout(usageTimer);
+    void web.postMessage({usage:meter(undefined,undefined,ja),replies:[]});
+    if (!id) return;
+    try {
+      const target=owner && id===owner.session.id?owner:await (owner?.chat??new WorkspaceChat(cli(),homedir())).displaySession(id);
+      if (n!==generation || disposed || owner!==linked) return;
+      displayed=target;
+      await refreshUsage(true);
+    } catch {
+      if(n===generation && !disposed && view.visible) usageTimer=setTimeout(()=>void refreshUsage(true),12000);
+    }
+  }
   async function refreshUsage(force=false) {
-    const target=linked;
-    if (disposed || !target || reading===target || !view.visible) return;
+    const target=displayed;
+    if (disposed || !view.visible) return;
+    if (!target) { if(requested && force) await display(requested); return; }
+    if (!force && reading===target) return;
+    const n=++generation;
     clearTimeout(usageTimer);
     reading=target;
     let usage=meter(undefined,undefined,ja);
     let replies:{end:number;label:string}[]=[];
     try {
-      const {context,cost,items}=await target.chat.usage(target.session,force);
+      const {context,cost,items}=await target.chat.usage(target.session,force,target===linked);
       usage=meter(context,cost,ja);
+      usage.description=target.session.title+'\n'+usage.description;
       replies=(items??[]).map(r=>({end:r.end,label:replyLabel(r,ja)}));
     } catch { /* An unavailable session must not look free. */ }
-    if (reading===target) reading=undefined;
-    if (!disposed && linked===target && view.visible) {
+    if (n!==generation) return;
+    reading=undefined;
+    if (!disposed && displayed===target && view.visible) {
       void web.postMessage({usage,replies});
       usageTimer=setTimeout(refreshUsage,12000);
     }
@@ -122,6 +154,8 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   }
   async function clear() {
     clearTimeout(usageTimer);
+    generation++;requested='';displayed=undefined;reading=undefined;
+    shell?.dispose();shell=undefined;
     capture.reset();
     failure=undefined;
     approved=false;
@@ -138,7 +172,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     const enabled=sharing() && folder()?.uri.fsPath===chat.root;
     const data=enabled?editorContext(vscode,chat.root,config()):{};
     if (enabled && approved && failure && terminalMode()!=='off') data.terminal=failure;
-    const label=`${basename(chat.root)} → ${session.title}\n`;
+    const label=t('Linked: ','連携先: ')+`${basename(chat.root)} → ${session.title}\n`;
     try {
       await chat.update(session,data);
       const details:string[]=[];
@@ -171,8 +205,10 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
       }
       if (disposed) return;
       info='';
-      pending=linked ? url : undefined;
-      web.html=page(url,'',linked?.session);
+      shell=await sessionView(url).catch(()=>undefined);
+      pending=linked || shell ? url : undefined;
+      if(disposed) {shell?.dispose();return;}
+      web.html=page(shell?.base??url,'',linked?.session,!!shell);
       await sync();
     } catch {
       if (!disposed) web.html = page(undefined, error);
@@ -222,14 +258,15 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   }
   const listener = web.onDidReceiveMessage(async action => {
     try {
-      if (action === 'ready' && pending && linked) {
+      if(shell && typeof action?.session==='string') return display(action.session);
+      if (action === 'ready' && pending && (linked || shell)) {
         const link=pending, target=linked;
         pending=undefined;
         try {
-          const navigate=await linkedPage(link,target.session.id);
+          const navigate=shell?shell.open(link,target?.session.id):await linkedPage(link,target!.session.id);
           if (target===linked && !disposed) {
             await web.postMessage({navigate,info});
-            void refreshUsage();
+            if (!shell && target) void display(target.session.id);
           }
         } catch {
           if (target===linked && !disposed) {
@@ -266,7 +303,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     vscode.window.onDidChangeTextEditorSelection(e=>{if(e.textEditor===vscode.window.activeTextEditor && sharing()) changed();}),
     vscode.workspace.onDidChangeTextDocument(e=>{if(e.document===vscode.window.activeTextEditor?.document && sharing()) changed();}),
     vscode.languages.onDidChangeDiagnostics(()=>{if(sharing() && config().get('shareProblems',true)) changed();}),
-    view.onDidChangeVisibility(()=>{if(view.visible) void refreshUsage(); else clearTimeout(usageTimer);}),
+    view.onDidChangeVisibility(()=>{if(view.visible) void refreshUsage(true); else clearTimeout(usageTimer);}),
     vscode.workspace.onDidChangeWorkspaceFolders(changed),
     vscode.workspace.onDidChangeConfiguration(e=>{
       if(!e.affectsConfiguration('ocov')) return;
