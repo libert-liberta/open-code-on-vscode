@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {win32 as path} from 'node:path';
 import {promisify} from 'node:util';
 import {ContextUsage} from './usage';
+import {Reply, replies, summarize} from './replies';
 
 export interface Session { id:string; title:string; location:{directory:string}; time?:{archived?:number}; metadata?:{ocovWorkspace?:boolean} }
 
@@ -21,13 +22,32 @@ export function matches(s: Session, root:string) {
 export class WorkspaceChat {
   constructor(readonly cli:string, readonly root:string) {}
 
-  private async api(method:string, endpoint:string, body?:unknown) {
+  private async request(method:string, endpoint:string, body?:unknown) {
     const args = ['api',method,endpoint];
     if (body) args.push('--data',JSON.stringify(body));
     const {stdout} = await promisify(execFile)(this.cli,args,{
       cwd:path.dirname(this.cli), windowsHide:true, timeout:15000, encoding:'utf8', maxBuffer:4194304
     });
-    return stdout.trim() ? JSON.parse(stdout).data : undefined;
+    return stdout.trim() ? JSON.parse(stdout) : undefined;
+  }
+
+  private async api(method:string,endpoint:string,body?:unknown) {
+    return (await this.request(method,endpoint,body))?.data;
+  }
+
+  private history?:{stamp:string;items:Reply[]};
+
+  private async recentReplies(id:string) {
+    const rows:ReturnType<typeof summarize>[]=[];
+    let cursor:string|undefined;
+    for(let page=0;page<5;page++) {
+      const query=cursor?'cursor='+encodeURIComponent(cursor):'order=desc';
+      const response=await this.request('get',`/api/session/${id}/message?limit=40&${query}`);
+      rows.push(...response.data.map(summarize));
+      cursor=response.cursor?.next;
+      if(!cursor || !response.data.length || replies(rows).length>=10) break;
+    }
+    return replies(rows);
   }
 
   private cached?:{stamp:string;context:ContextUsage};
@@ -50,7 +70,13 @@ export class WorkspaceChat {
         }
       }
     }
-    return {context:this.cached?.context,cost};
+    const busy=(current.time?.busy??0)>(current.time?.idle??0);
+    const historyStamp=JSON.stringify([session.id,current.time?.idle,current.cost,current.tokens]);
+    if (force || !this.history || (!busy && this.history.stamp!==historyStamp)) {
+      const items=await this.recentReplies(session.id).catch(()=>undefined);
+      this.history=items ? {stamp:historyStamp,items} : undefined;
+    }
+    return {context:this.cached?.context,cost,items:this.history?.items};
   }
 
   async list(): Promise<Session[]> {

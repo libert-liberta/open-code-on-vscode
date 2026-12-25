@@ -5,6 +5,7 @@ import {executable, pair, linkedPage} from './cli';
 import {basename} from 'node:path';
 import {activePath, Session, WorkspaceChat} from './workspace';
 import {meter} from './usage';
+import {replyLabel} from './replies';
 
 const ja = vscode.env.language.startsWith('ja');
 const t = (en: string, jp: string) => ja ? jp : en;
@@ -28,6 +29,9 @@ function page(url?: URL, status = '', session?:Session) {
     #usage:hover,#usage:focus-visible{color:var(--vscode-foreground)}
     #usage svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;transform:rotate(-90deg)}
     #arc{stroke:var(--vscode-foreground);transition:stroke-dashoffset .25s}
+    #replies{border-top:1px solid var(--vscode-panel-border);color:var(--vscode-descriptionForeground);font-size:12px;font-variant-numeric:tabular-nums;max-height:30vh;overflow:auto}
+    #replies summary{cursor:pointer;padding:6px 8px}#replies summary:hover{color:var(--vscode-foreground)}
+    #replies section{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;padding:4px 8px}
   </style></head><body><nav>
     <button id="reload">${t('Reconnect','再接続')}</button>
     <button id="browser">${t('Browser','ブラウザー')}</button>
@@ -36,6 +40,7 @@ function page(url?: URL, status = '', session?:Session) {
   </nav><div class="details"><div id="info" role="status"></div>
   ${session?`<button id="usage" title="${t('Refresh usage','使用量を更新')}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" opacity=".45"/><circle id="arc" cx="8" cy="8" r="7" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span>— · —</span></button>`:''}</div>
   ${url ? `<iframe title="OpenCode V2" referrerpolicy="no-referrer" ${session?'':`src="${url.href}"`}></iframe>` : `<p role="status">${status}</p>`}
+  ${session?`<details id="replies" hidden><summary></summary><div></div></details>`:''}
   <script nonce="${nonce}">
     const api=acquireVsCodeApi();
     for(const button of document.querySelectorAll('button')) button.onclick=()=>api.postMessage(button.id);
@@ -49,6 +54,20 @@ function page(url?: URL, status = '', session?:Session) {
         button.title=usage.description+'\\n${t('Click to refresh','クリックで更新')}';
         button.setAttribute('aria-label',button.title);
         document.getElementById('arc').setAttribute('stroke-dashoffset',String(100-(usage.percent??0)));
+      }
+      const history=document.getElementById('replies'), items=event.data?.replies;
+      if(history && Array.isArray(items)){
+        history.hidden=!items.length;
+        if(!items.length) return;
+        const summary=history.querySelector('summary');
+        summary.textContent='${t('Last reply','直近の回答')} · '+items[0].label;
+        summary.title='${t('Linked chat · Recent reply costs (USD)','連携先の回答別料金（米ドル）')}';
+        history.querySelector('div').replaceChildren(...items.map(item=>{
+          const row=document.createElement('section'),date=document.createElement('time'),text=document.createElement('span');
+          date.textContent=new Date(item.end).toLocaleString('${ja?'ja-JP':'en-US'}',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+          text.textContent=item.label;
+          row.append(date,text);return row;
+        }));
       }
     });
     ${url && session ? `api.postMessage('ready');` : ''}
@@ -71,13 +90,15 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     clearTimeout(usageTimer);
     reading=target;
     let usage=meter(undefined,undefined,ja);
+    let replies:{end:number;label:string}[]=[];
     try {
-      const {context,cost}=await target.chat.usage(target.session,force);
+      const {context,cost,items}=await target.chat.usage(target.session,force);
       usage=meter(context,cost,ja);
+      replies=(items??[]).map(r=>({end:r.end,label:replyLabel(r,ja)}));
     } catch { /* An unavailable session must not look free. */ }
     if (reading===target) reading=undefined;
     if (!disposed && linked===target && view.visible) {
-      void web.postMessage({usage});
+      void web.postMessage({usage,replies});
       usageTimer=setTimeout(refreshUsage,12000);
     }
   }

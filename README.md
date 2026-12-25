@@ -28,6 +28,10 @@ Use **File sharing** or turn off `ocov.shareActiveFile` in User settings to stop
 
 The ring shows the linked chat's latest measured context as a percentage of the model limit. `131k · $8.45` means about 131,000 context tokens and $8.45 in cumulative costs reported by OpenCode, including up to 100 direct child sessions when available. It is not an invoice. Hover for exact counts, or click to refresh. The meter checks every 12 seconds while visible. A dash means a reading is unavailable. Use **Link chat** to change the measured session.
 
+### Reply costs (0.2.2)
+
+Below the web app, expand **Last reply** to see elapsed time, estimated generation speed and USD cost for up to ten completed replies from the last 200 messages in the linked chat. Each amount sums the assistant steps for that turn, including tool calls. Separate child sessions are excluded. A dash means missing cost data. The extension reads messages locally to compute the figures and sends only times and formatted statistics to the sidebar. The built-in message footers inside the OpenCode web app are unchanged.
+
 ## Configuration and troubleshooting
 
 The extension looks for `opencode.exe` in `%LOCALAPPDATA%\Programs\OpenCode` and then in absolute directories on `PATH`. To override detection, set `ocov.executable` in your VS Code **User** settings to the absolute path of a trusted `opencode.exe`, then click **Reconnect**.

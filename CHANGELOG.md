@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Show the most recent reply's duration, generation speed and reported USD cost below the linked chat. Expand it for recent history.
+
 ## 0.2.1
 
 - Show the linked session's context ring, token count and cumulative USD cost in the sidebar.
