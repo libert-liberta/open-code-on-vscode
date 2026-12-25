@@ -4,10 +4,10 @@ const Module=require('node:module');
 const vm=require('node:vm');
 
 test('linked webview renders reply stats without forwarding message content', async t=>{
-  let provider,receive,handler,start,end,shared,choice,latest,visibility;
+  let provider,receive,handler,start,end,shared,choice,latest,visibility,resolveSlow,follow=true;
   const listen=()=>({dispose(){}});
   const vscode={env:{language:'ja'},workspace:{isTrusted:true,
-    workspaceFolders:[{uri:{scheme:'file',fsPath:'C:\\example'}}],getConfiguration:()=>({get:(k,d)=>d}),
+    workspaceFolders:[{uri:{scheme:'file',fsPath:'C:\\example'}}],getConfiguration:()=>({get:(k,d)=>k==='followSession'?follow:d}),
     getWorkspaceFolder:()=>({uri:{fsPath:'C:\\example'}}),
     onDidChangeWorkspaceFolders:listen,onDidChangeConfiguration:listen,onDidChangeTextDocument:listen},commands:{registerCommand:listen},
     languages:{getDiagnostics:()=>[],onDidChangeDiagnostics:listen},
@@ -23,9 +23,13 @@ test('linked webview renders reply stats without forwarding message content', as
   t.mock.method(require('../dist/sessionView'),'sessionView',async()=>({base:new URL('http://127.0.0.1:1234/demo/'),open:()=>'',dispose(){}}));
   const proto=require('../dist/workspace').WorkspaceChat.prototype;
   t.mock.method(proto,'open',async()=>({id:'ses_example',title:'test'}));
-  t.mock.method(proto,'update',async(_,data)=>{shared=data});
+  const writes=[];
+  t.mock.method(proto,'update',async(session,data)=>{shared=data;writes.push([session.id,data])});
   const calls=[];
-  t.mock.method(proto,'displaySession',async function(id){return {chat:this,session:{id,title:'Other'}}});
+  t.mock.method(proto,'displaySession',async function(id){
+    if(id==='ses_slow') await new Promise(resolve=>{resolveSlow=resolve});
+    return {chat:{root:'D:\\other',usage:this.usage,update:this.update},session:{id,title:'Other'}};
+  });
   t.mock.method(proto,'usage',async(session,force,includeHistory)=>{
     calls.push([session.id,force,includeHistory]);
     return {cost:includeHistory?0:8.45,items:includeHistory?[{seconds:211,end:Date.now(),rate:59.4,cost:1.61,content:'private text'}]:undefined};
@@ -45,16 +49,25 @@ test('linked webview renders reply stats without forwarding message content', as
   vm.runInNewContext(script,{acquireVsCodeApi:()=>({postMessage:listen}),window:{addEventListener:(n,h)=>handler=h},
     document:{querySelectorAll:()=>[],querySelector:()=>({contentWindow:{}}),getElementById:id=>id==='replies'?details:el(),createElement:el}});
   await receive('ready');
+  assert.equal(writes.length,0);
+  const pos={line:0,character:0};
+  vscode.window.activeTextEditor={document:{uri:{scheme:'file',fsPath:'C:\\example\\a.ts'},offsetAt:p=>p.character,getText:()=> 'code'},
+    selection:{start:pos,active:pos,end:{...pos,character:4},isEmpty:false}};
   await receive({session:'ses_example'});
   assert.equal(summary.textContent,'直近の回答 · 3分 31秒 · 59.4 tok/s · $1.61');
   assert.equal(details.hidden,false);
   await receive({session:'ses_other'});
+  assert.deepEqual(writes[1],['ses_example',undefined]);
+  assert.equal(writes[2][0],'ses_other');
+  assert.equal(shared.workspaceRoot,'C:\\example');
+  assert.equal(shared.selection.text,'code');
   assert.equal(details.hidden,true);
   assert.match(latest.label,/\$8\.45/);
   assert.deepEqual(calls.at(-1),['ses_other',true,false]);
   visibility();
   assert.equal(calls.length,3);
   await receive({session:''});
+  assert.deepEqual(writes.at(-1),['ses_other',undefined]);
   assert.equal(latest.label,'— · —');
   await receive({session:'ses_example'});
   assert.equal(details.hidden,false);
@@ -68,4 +81,16 @@ test('linked webview renders reply stats without forwarding message content', as
   assert.deepEqual(shared.terminal,{exitCode:1,output:'private text'});
   choice='消去';await receive('failure');
   assert.equal(shared.terminal,undefined);
+  choice='会話に共有';start({execution});await end({execution,exitCode:1});await receive('failure');
+  assert.ok(shared.terminal);
+  const slow=receive({session:'ses_slow'});
+  await receive({session:'ses_other'});
+  resolveSlow();await slow;
+  assert.equal(shared.terminal,undefined);
+  assert.ok(!writes.some(([id])=>id==='ses_slow'));
+  await receive({session:'ses_example'});
+  follow=false;
+  await receive({session:'ses_other'});
+  assert.equal(writes.at(-1)[0],'ses_example');
+  assert.equal(shared.selection.text,'code');
 });

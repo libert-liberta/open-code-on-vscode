@@ -86,6 +86,8 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   let linked:{chat:WorkspaceChat,session:Session}|undefined;
   let shell:Awaited<ReturnType<typeof sessionView>>|undefined;
   let displayed:typeof linked;
+  let recipient:typeof linked;
+  const destination=()=>linked && (config().get('followSession',true)?(shell?displayed:undefined):linked);
   let requested='';
   let generation=0;
   let queue=Promise.resolve();
@@ -100,6 +102,12 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     requested=id;
     const n=++generation;
     displayed=undefined;
+    if (linked && config().get('followSession',true)) {
+      resetTerminal();
+      show(t('Sharing paused','共有待機中'));
+      const cleanup=schedule(unlink);
+      if(!id) await cleanup;
+    }
     clearTimeout(usageTimer);
     void web.postMessage({usage:meter(undefined,undefined,ja),replies:[]});
     if (!id) return;
@@ -107,7 +115,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
       const target=owner && id===owner.session.id?owner:await (owner?.chat??new WorkspaceChat(cli(),homedir())).displaySession(id);
       if (n!==generation || disposed || owner!==linked) return;
       displayed=target;
-      await refreshUsage(true);
+      await Promise.all([refreshUsage(true),owner && config().get('followSession',true)?schedule(sync):undefined]);
     } catch {
       if(n===generation && !disposed && view.visible) usageTimer=setTimeout(()=>void refreshUsage(true),12000);
     }
@@ -156,11 +164,14 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     clearTimeout(usageTimer);
     generation++;requested='';displayed=undefined;reading=undefined;
     shell?.dispose();shell=undefined;
-    capture.reset();
-    failure=undefined;
-    approved=false;
-    const previous=linked;
+    resetTerminal();
     linked=undefined;
+    await unlink();
+  }
+  function resetTerminal() {capture.reset();failure=undefined;approved=false;}
+  async function unlink() {
+    const previous=recipient;
+    recipient=undefined;
     if (previous) {
       try { await previous.chat.update(previous.session); }
       catch { if (!disposed) void vscode.window.showWarningMessage(t('Could not clear the previous chat’s editor context.','前の会話のエディター情報を削除できませんでした。')); }
@@ -168,13 +179,24 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   }
   async function sync() {
     if (disposed || !linked) return;
-    const {chat,session}=linked;
-    const enabled=sharing() && folder()?.uri.fsPath===chat.root;
-    const data=enabled?editorContext(vscode,chat.root,config()):{};
+    const root=linked.chat.root;
+    const target=destination();
+    if(recipient && recipient!==target) await unlink();
+    if(disposed || target!==destination()) return;
+    if(!target) return show(t('Sharing paused','共有待機中'));
+    const {chat,session}=target;
+    const enabled=sharing() && folder()?.uri.fsPath===root;
+    const data=enabled?editorContext(vscode,root,config()):{};
     if (enabled && approved && failure && terminalMode()!=='off') data.terminal=failure;
-    const label=t('Linked: ','連携先: ')+`${basename(chat.root)} → ${session.title}\n`;
+    if(Object.keys(data).length && root.toLowerCase()!==chat.root.toLowerCase()) data.workspaceRoot=root;
+    const label=t('Share to: ','共有先: ')+`${basename(root)} → ${session.title}\n`;
     try {
-      await chat.update(session,data);
+      if(enabled || recipient) {
+        recipient=target;
+        await chat.update(session,data);
+        if(!enabled) recipient=undefined;
+      }
+      if(target!==destination()) return;
       const details:string[]=[];
       if(data.activeFile) details.push(data.activeFile+(data.dirty?' *':''));
       if(data.cursor) details.push(`Ln ${data.cursor.line}, Col ${data.cursor.column}`);
@@ -233,7 +255,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     },300);
   }
   const capture=captureFailures(vscode,()=>{
-    if(disposed || !sharing() || terminalMode()==='off' || folder()?.uri.fsPath!==linked?.chat.root) return;
+    if(disposed || !destination() || !sharing() || terminalMode()==='off' || folder()?.uri.fsPath!==linked?.chat.root) return;
     return linked?.chat.root;
   },item=>{
     failure=item;
@@ -241,7 +263,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     changed();
   });
   async function terminalReview() {
-    const item=failure,target=linked;
+    const item=failure,target=destination();
     if(!target || !sharing() || terminalMode()==='off') {
       return vscode.window.showInformationMessage(t('Enable context sharing and ocov.terminalOutput first.','情報共有をオンにし、ocov.terminalOutput を有効にしてください。'));
     }
@@ -251,7 +273,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
       `${target.session.title} · ${t('Terminal exit code','終了コード')} ${item.exitCode}`,
       {modal:true,detail:t('Check for secrets before sharing.','共有前に機密情報がないか確認してください。')+'\n\n'+item.output},
       ...(approved?[discard]:[share,discard]));
-    if(!answer || target!==linked || item!==failure || disposed) return;
+    if(!answer || target!==destination() || item!==failure || disposed) return;
     approved=answer===share;
     if(!approved) failure=undefined;
     await schedule(sync);
@@ -307,8 +329,8 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     vscode.workspace.onDidChangeWorkspaceFolders(changed),
     vscode.workspace.onDidChangeConfiguration(e=>{
       if(!e.affectsConfiguration('ocov')) return;
-      if(!sharing() || e.affectsConfiguration('ocov.terminalOutput') || !config().get('workspaceChat',true)) {
-        capture.reset();failure=undefined;approved=false;
+      if(!sharing() || e.affectsConfiguration('ocov.terminalOutput') || e.affectsConfiguration('ocov.followSession') || !config().get('workspaceChat',true)) {
+        resetTerminal();
       }
       changed();
     })];

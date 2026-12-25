@@ -14,7 +14,7 @@ This is an unofficial personal project. It is not affiliated with or endorsed by
 1. Install [OpenCode V2 CLI](https://opencode.ai/docs/) on Windows and check `opencode --version`. The initial release targets Windows x64, desktop VS Code 1.94+ and a local workspace. A WSL-only CLI installation is insufficient.
 2. Install [Open Code On VSCode](https://marketplace.visualstudio.com/items?itemName=libert-liberta.open-code-on-vscode) from the Marketplace or run `code --install-extension libert-liberta.open-code-on-vscode`. For a local `.vsix`, run **Extensions: Install from VSIX...** in the Command Palette and select the package.
 3. Open a trusted folder. Click the chat bubble with code brackets in the Activity Bar or run **Open Code On VSCode: Open Sidebar**.
-4. In 0.2.0, opening the sidebar creates or resumes a linked chat for the active local workspace folder. Check the folder, chat title and file shown above the web app. Use **Link chat** to choose an existing chat in that folder or create another. Switching tabs inside the embedded app alone does not change the link. **Reconnect** returns to the linked chat.
+4. Opening the sidebar creates or resumes a linked chat for the active local workspace folder. Use **Link chat** to choose the startup chat. **Reconnect** returns to it. Check **Share to** after switching tabs.
 
 **Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the linked folder, first local folder or home directory.
 
@@ -38,7 +38,9 @@ Use **Context sharing** to toggle the master switch across windows. Turn off `oc
 
 The ring shows the displayed chat's latest measured context as a percentage of the model limit. `131k · $8.45` means about 131,000 context tokens and $8.45 in cumulative costs reported by OpenCode, including up to 100 direct child sessions when available. It is not an invoice. Hover for the session title and exact counts, or click to refresh. The meter refreshes on session changes, on reopening the sidebar and every 12 seconds while visible. A dash means a reading is unavailable.
 
-Since 0.3.1 the extension serves the web app's entry page on a temporary loopback port to observe the active session ID. The app still connects directly to OpenCode. If this fails to start, only the linked session is measured. The **Linked** label identifies where editor context is sent. Opening a different chat does not move that link; reply history is hidden outside the linked chat.
+The extension serves the web app's entry page on a temporary loopback port to observe the active session ID. The app connects directly to OpenCode. If this fails to start, only the linked session is measured. Reply history is hidden outside the linked chat.
+
+**Since 0.3.2, `ocov.followSession` defaults to true.** Selections, cursor and diagnostics follow the displayed session, including chats in other projects. Cross-project context includes the absolute source workspace path. Sharing pauses when the session cannot be identified. On switching sessions, the extension attempts to clear the previous context and resets terminal output and approval. Disable `ocov.followSession` to keep sharing with the linked chat.
 
 ### Reply costs (0.2.2)
 

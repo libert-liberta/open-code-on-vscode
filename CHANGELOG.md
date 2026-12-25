@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Follow the displayed session for context sharing by default, including across projects. Reset terminal approval on switches. Disable `ocov.followSession` to pin sharing to the workspace chat.
+
 ## 0.3.1
 
 - Refresh token and cost totals when the visible session changes or the sidebar reopens. Keep editor sharing bound to the explicitly linked chat.

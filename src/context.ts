@@ -7,6 +7,7 @@ export type TerminalMode='off'|'confirm'|'auto';
 type Point={line:number;column:number};
 type Problem={file:string;at:Point;severity:'error'|'warning';message:string};
 export interface EditorContext {
+  workspaceRoot?:string;
   activeFile?:string;
   dirty?:boolean;
   cursor?:Point;
