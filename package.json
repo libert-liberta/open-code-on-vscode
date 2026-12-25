@@ -1,0 +1,31 @@
+{
+  "name": "open-code-on-vscode",
+  "displayName": "Open Code On VSCode",
+  "publisher": "libert-liberta",
+  "version": "0.1.0",
+  "description": "Open the local OpenCode V2 web app in the VS Code sidebar. Unofficial Windows integration.",
+  "license": "MIT",
+  "icon": "resources/icon.png",
+  "repository": {"type":"git", "url":"https://github.com/libert-liberta/open-code-on-vscode.git"},
+  "engines": {"vscode":"^1.94.0"},
+  "categories": ["Other"],
+  "keywords": ["opencode", "sidebar", "chat"],
+  "extensionKind": ["ui"],
+  "capabilities": {"untrustedWorkspaces":{"supported":false},"virtualWorkspaces":{"supported":false}},
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {"activitybar":[{"id":"ocov","title":"Open Code On VSCode","icon":"resources/sidebar.svg"}]},
+    "views": {"ocov":[{"type":"webview","id":"ocov.chat","name":"OpenCode V2"}]},
+    "commands": [{"command":"ocov.open","title":"Open Code On VSCode: Open Sidebar"}],
+    "configuration": {"title":"Open Code On VSCode","properties":{
+      "ocov.executable":{"type":"string","default":"","scope":"machine","description":"Absolute path to opencode.exe. Leave empty for automatic detection."}
+    }}
+  },
+  "scripts": {
+    "build":"tsc",
+    "test":"npm run build && node --test test/*.test.cjs",
+    "vscode:prepublish":"npm run build",
+    "package":"vsce package --no-dependencies --target win32-x64"
+  },
+  "devDependencies": {"@types/node":"^22", "@types/vscode":"1.94.0", "@vscode/vsce":"^4.0.0", "typescript":"^5.9.0"}
+}

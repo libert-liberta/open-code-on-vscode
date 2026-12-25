@@ -1,0 +1,36 @@
+# Open Code On VSCode
+
+[日本語](README.ja.md) · Windows x64 · OpenCode V2 · MIT
+
+Use the OpenCode web app in the VS Code sidebar alongside your editor. This independent extension connects to the local OpenCode service through `opencode pair`. You can continue an existing session, start a chat, or open the same service in your browser without configuring a port.
+
+This is an unofficial personal project. It is not affiliated with or endorsed by OpenCode or Microsoft.
+
+## Getting started
+
+1. Install [OpenCode V2 CLI](https://opencode.ai/docs/) on Windows and check `opencode --version`. The initial release targets Windows x64, desktop VS Code 1.94+ and a local workspace. A WSL-only CLI installation is insufficient.
+2. Install **Open Code On VSCode**. For a local `.vsix`, run **Extensions: Install from VSIX...** in the Command Palette and select the package.
+3. Open a trusted folder. Click the chat bubble with code brackets in the Activity Bar or run **Open Code On VSCode: Open Sidebar**.
+4. Select the intended project in OpenCode before asking for edits. The sidebar does **not** automatically follow the VS Code workspace. Widen the sidebar if needed.
+
+**Reconnect** requests a fresh link. **Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the first local workspace folder, or your home directory when no folder is open.
+
+## Configuration and troubleshooting
+
+The extension looks for `opencode.exe` in `%LOCALAPPDATA%\Programs\OpenCode` and then in absolute directories on `PATH`. To override detection, set `ocov.executable` in your VS Code **User** settings to the absolute path of a trusted `opencode.exe`, then click **Reconnect**.
+
+If connection fails, run `opencode service status` and `opencode api get /api/info` in Windows. Confirm that your CLI supports `opencode pair`. The extension accepts only local IPv4 loopback pairing links. OpenCode controls model access, permissions, provider charges and the web app's language. Toolbar labels support English and Japanese.
+
+## Privacy
+
+Opening the view may start the local OpenCode service. A one-time sign-in link is passed to the embedded web app or, on request, your browser. Treat links and signed-in windows as private. The extension does not log pairing links or collect telemetry. OpenCode and configured providers may process prompts, files and tool output. Review the selected project and permissions before submitting a request.
+
+## Build from source
+
+Use Node.js 22 and npm. Run `npm ci`, `npm test`, then `npm run package` to produce a Windows x64 VSIX. Only the compiled extension, resources and documentation are needed at runtime. The OpenCode CLI is installed separately.
+
+## Authorship and contributions
+
+This project was created with **GPT Astra**. It is maintained as a personal project by **libert-liberta**. Pull requests and other unsolicited contributions are unlikely to be accepted. Please ask in an issue before investing time in a change. Reviews, replies and fixes are not guaranteed. Please remove private information from bug reports.
+
+Released under the [MIT License](LICENSE).
