@@ -24,6 +24,10 @@ With a trusted local folder, switching files shares the active editor's relative
 
 Use **File sharing** or turn off `ocov.shareActiveFile` in User settings to stop path sharing across windows. Turn off `ocov.workspaceChat` for the original standalone web view. The integration uses OpenCode V2.6.7's experimental session instructions API. The path may reach the configured model at the next step and is visible to other clients of that session. Cleanup is attempted on unlink and shutdown. A crash may leave the previous path in the session. Disabling sharing does not erase history or restrict the agent's file access.
 
+## Usage meter (0.2.1)
+
+The ring shows the linked chat's latest measured context as a percentage of the model limit. `131k · $8.45` means about 131,000 context tokens and $8.45 in cumulative costs reported by OpenCode, including up to 100 direct child sessions when available. It is not an invoice. Hover for exact counts, or click to refresh. The meter checks every 12 seconds while visible. A dash means a reading is unavailable. Use **Link chat** to change the measured session.
+
 ## Configuration and troubleshooting
 
 The extension looks for `opencode.exe` in `%LOCALAPPDATA%\Programs\OpenCode` and then in absolute directories on `PATH`. To override detection, set `ocov.executable` in your VS Code **User** settings to the absolute path of a trusted `opencode.exe`, then click **Reconnect**.

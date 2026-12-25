@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Show the linked session's context ring, token count and cumulative USD cost in the sidebar.
+
 ## 0.2.0
 
 - Link a chat to a trusted local workspace folder. Choose an existing chat or create a new one.

@@ -1,6 +1,7 @@
 import {execFile} from 'node:child_process';
 import {win32 as path} from 'node:path';
 import {promisify} from 'node:util';
+import {ContextUsage} from './usage';
 
 export interface Session { id:string; title:string; location:{directory:string}; time?:{archived?:number}; metadata?:{ocovWorkspace?:boolean} }
 
@@ -27,6 +28,29 @@ export class WorkspaceChat {
       cwd:path.dirname(this.cli), windowsHide:true, timeout:15000, encoding:'utf8', maxBuffer:4194304
     });
     return stdout.trim() ? JSON.parse(stdout).data : undefined;
+  }
+
+  private cached?:{stamp:string;context:ContextUsage};
+
+  async usage(session:Session,force=false) {
+    if (!matches(session,this.root)) throw new Error('Workspace mismatch');
+    const current=await this.api('get','/api/session/'+session.id);
+    if (!matches(current,this.root) || current.id!==session.id) throw new Error('Session changed');
+    const stamp=JSON.stringify([session.id,current.time?.updated,current.tokens,current.model]);
+    if (force || this.cached?.stamp!==stamp) {
+      const context:ContextUsage|undefined=await this.api('get',`/api/experimental/session/${session.id}/context/usage`).catch(()=>undefined);
+      this.cached=context?.window ? {stamp,context} : undefined;
+    }
+    let cost:number|undefined=current.cost;
+    if (!current.parentID && typeof cost==='number') {
+      const children=await this.api('get',`/api/session?parentID=${session.id}&limit=100`).catch(()=>undefined);
+      if (Array.isArray(children)) {
+        for (const child of children) {
+          if (child.parentID===session.id && typeof child.cost==='number') cost+=child.cost;
+        }
+      }
+    }
+    return {context:this.cached?.context,cost};
   }
 
   async list(): Promise<Session[]> {
