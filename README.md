@@ -18,11 +18,21 @@ This is an unofficial personal project. It is not affiliated with or endorsed by
 
 **Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the linked folder, first local folder or home directory.
 
-## Editor context (0.2.0)
+## Editor, Problems and terminal context (0.3.0)
 
-With a trusted local folder, switching files shares the active editor's relative path with the linked session by default, including while the sidebar is hidden. OpenCode can read the saved file when needed. No keystrokes, unsaved buffers or automatic prompts are sent. Switching roots in a multi-root workspace switches chats. Files outside the folder, untitled editors and some sensitive names such as `.env` and `.pem` are skipped. This filter cannot identify every secret.
+Opening the sidebar in a trusted local folder links the chat to that folder. Context continues to update while the view is hidden. Switching workspace roots switches chats. Updates do not submit a prompt. Check the sidebar summary before asking a question.
 
-Use **File sharing** or turn off `ocov.shareActiveFile` in User settings to stop path sharing across windows. Turn off `ocov.workspaceChat` for the original standalone web view. The integration uses OpenCode V2.6.7's experimental session instructions API. The path may reach the configured model at the next step and is visible to other clients of that session. Cleanup is attempted on unlink and shutdown. A crash may leave the previous path in the session. Disabling sharing does not erase history or restrict the agent's file access.
+| User setting | Default | What is shared |
+| --- | --- | --- |
+| `ocov.shareActiveFile` | `true` | Relative file path and unsaved status (`*`). Master switch for **all** context below. |
+| `ocov.shareSelection` | `true` | Primary range and up to 2,000 selected characters, **including unsaved text**. Deselect to clear. |
+| `ocov.shareCursor` | `true` | Line and UTF-16 column, both starting at 1. |
+| `ocov.shareProblems` | `true` | Up to eight errors/warnings in the linked folder, prioritizing the active file. Diagnostic text is limited to 250 characters per item. |
+| `ocov.terminalOutput` | `confirm` | Latest failed command in the linked folder, up to 1,500 trailing characters. `off` disables capture; `auto` shares failures without review. |
+
+Run a command after opening the sidebar in a VS Code integrated terminal with [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration). The shell must report a local working directory and a nonzero exit code. Choose **Terminal error** to review the output, then **Share with chat** or **Clear**. Closing the dialog does not approve sharing. Use the same button to clear a shared failure. A successful command does not clear the last failure. No historical scrollback is read.
+
+Use **Context sharing** to toggle the master switch across windows. Turn off `ocov.workspaceChat` for the standalone web view. Untitled editors, files outside the folder and some sensitive names such as `.env` and `.pem` are skipped. Redaction cannot catch every secret. Keep sensitive text out of selections, diagnostics and shared output. Context goes to the local OpenCode session via its experimental instructions API and can reach the model on its next step, including in a running task. Other clients of that session share this context. Cleanup is attempted on unlink and shutdown; a crash may leave previous context in the session. Turning sharing off does not erase history or restrict file access.
 
 ## Usage meter (0.2.1)
 

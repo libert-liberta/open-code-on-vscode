@@ -2,7 +2,7 @@
   "name": "open-code-on-vscode",
   "displayName": "Open Code On VSCode",
   "publisher": "libert-liberta",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Open the local OpenCode V2 web app in the VS Code sidebar. Unofficial Windows integration.",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -20,7 +20,11 @@
     "configuration": {"title":"Open Code On VSCode","properties":{
       "ocov.executable":{"type":"string","default":"","scope":"machine","description":"Absolute path to opencode.exe. Leave empty for automatic detection."},
       "ocov.workspaceChat":{"type":"boolean","default":true,"scope":"application","description":"Open a linked local OpenCode session for each trusted workspace folder."},
-      "ocov.shareActiveFile":{"type":"boolean","default":true,"scope":"application","description":"Share the active editor's relative path with the linked session. Does not upload editor contents."}
+      "ocov.shareActiveFile":{"type":"boolean","default":true,"scope":"application","description":"Enable VS Code context sharing for the linked chat. Turn off to clear editor, Problems and terminal context."},
+      "ocov.shareSelection":{"type":"boolean","default":true,"scope":"application","description":"Share the primary selection range and up to 2,000 selected characters, including unsaved edits."},
+      "ocov.shareCursor":{"type":"boolean","default":true,"scope":"application","description":"Share the active cursor's line and column."},
+      "ocov.shareProblems":{"type":"boolean","default":true,"scope":"application","description":"Share up to eight errors and warnings from the linked workspace folder."},
+      "ocov.terminalOutput":{"type":"string","default":"confirm","enum":["off","confirm","auto"],"scope":"application","description":"Failed shell commands: off, review before sharing, or automatically share the last 1,500 characters with the linked session. May contain sensitive data."}
     }}
   },
   "scripts": {

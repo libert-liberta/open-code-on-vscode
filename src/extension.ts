@@ -3,7 +3,8 @@ import {randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import {executable, pair, linkedPage} from './cli';
 import {basename} from 'node:path';
-import {activePath, Session, WorkspaceChat} from './workspace';
+import {Session, WorkspaceChat} from './workspace';
+import {captureFailures,editorContext,TerminalFailure,TerminalMode} from './context';
 import {meter} from './usage';
 import {replyLabel} from './replies';
 
@@ -36,7 +37,7 @@ function page(url?: URL, status = '', session?:Session) {
     <button id="reload">${t('Reconnect','再接続')}</button>
     <button id="browser">${t('Browser','ブラウザー')}</button>
     <button id="terminal">${t('Terminal','ターミナル')}</button>
-    ${session ? `<button id="choose">${t('Link chat','連携先')}</button><button id="toggle">${t('File sharing','ファイル共有')}</button>` : ''}
+    ${session ? `<button id="choose">${t('Link chat','連携先')}</button><button id="toggle">${t('Context sharing','情報共有')}</button><button id="failure">${t('Terminal error','端末エラー')}</button>` : ''}
   </nav><div class="details"><div id="info" role="status"></div>
   ${session?`<button id="usage" title="${t('Refresh usage','使用量を更新')}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" opacity=".45"/><circle id="arc" cx="8" cy="8" r="7" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span>— · —</span></button>`:''}</div>
   ${url ? `<iframe title="OpenCode V2" referrerpolicy="no-referrer" ${session?'':`src="${url.href}"`}></iframe>` : `<p role="status">${status}</p>`}
@@ -104,6 +105,9 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   }
   const config=()=>vscode.workspace.getConfiguration('ocov');
   const sharing=()=>config().get('shareActiveFile',true);
+  const terminalMode=()=>config().get<TerminalMode>('terminalOutput','confirm');
+  let failure:TerminalFailure|undefined;
+  let approved=false;
   const folder=()=>{
     if (vscode.env.remoteName || !vscode.workspace.isTrusted || !config().get('workspaceChat',true)) return;
     const folders=vscode.workspace.workspaceFolders?.filter(f=>f.uri.scheme==='file') ?? [];
@@ -118,6 +122,9 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   }
   async function clear() {
     clearTimeout(usageTimer);
+    capture.reset();
+    failure=undefined;
+    approved=false;
     const previous=linked;
     linked=undefined;
     if (previous) {
@@ -128,15 +135,23 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
   async function sync() {
     if (disposed || !linked) return;
     const {chat,session}=linked;
-    const doc=vscode.window.activeTextEditor?.document;
-    const file=sharing() && doc?.uri.scheme==='file' && vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath===chat.root ? doc.uri.fsPath : undefined;
-    const path=activePath(chat.root,file);
+    const enabled=sharing() && folder()?.uri.fsPath===chat.root;
+    const data=enabled?editorContext(vscode,chat.root,config()):{};
+    if (enabled && approved && failure && terminalMode()!=='off') data.terminal=failure;
     const label=`${basename(chat.root)} → ${session.title}\n`;
     try {
-      await chat.update(session,file);
-      const detail=path ? path+t(' (saved version)','（保存済みの内容）') :
-        sharing()?t('No file shared','共有対象なし'):t('Sharing off','共有オフ');
-      show(label+detail);
+      await chat.update(session,data);
+      const details:string[]=[];
+      if(data.activeFile) details.push(data.activeFile+(data.dirty?' *':''));
+      if(data.cursor) details.push(`Ln ${data.cursor.line}, Col ${data.cursor.column}`);
+      if(data.selection) {
+        const s=data.selection;
+        details.push(t('Selection ','選択 ')+`${s.start.line}:${s.start.column}–${s.endExclusive.line}:${s.endExclusive.column}`+(s.truncated?' …':''));
+      }
+      if(data.problems) details.push(t('Problems: ','問題: ')+data.problems.length);
+      if(data.terminal) details.push(t('Terminal shared','端末共有中')+` (${data.terminal.exitCode})`);
+      else if(enabled && failure) details.push(t('Terminal error ready to review','端末エラーあり（未共有）'));
+      show(label+(details.join(' · ') || (enabled?t('No context','共有対象なし'):t('Sharing off','共有オフ'))));
     } catch { show(label+t('Sync failed. Previous context may remain.','同期失敗。以前の情報が残っている可能性があります。')); }
   }
   async function refresh(selection?:string) {
@@ -168,12 +183,42 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
     return queue;
   }
   let timer:NodeJS.Timeout|undefined;
+  let queued=false;
   function changed() {
     clearTimeout(timer);
-    timer=setTimeout(()=>schedule(async()=>{
-      if (folder()?.uri.fsPath!==linked?.chat.root) await refresh();
-      else await sync();
-    }),180);
+    timer=setTimeout(()=>{
+      if (queued || disposed) return;
+      queued=true;
+      void schedule(async()=>{
+        queued=false;
+        if (folder()?.uri.fsPath!==linked?.chat.root) await refresh();
+        else await sync();
+      });
+    },300);
+  }
+  const capture=captureFailures(vscode,()=>{
+    if(disposed || !sharing() || terminalMode()==='off' || folder()?.uri.fsPath!==linked?.chat.root) return;
+    return linked?.chat.root;
+  },item=>{
+    failure=item;
+    approved=terminalMode()==='auto';
+    changed();
+  });
+  async function terminalReview() {
+    const item=failure,target=linked;
+    if(!target || !sharing() || terminalMode()==='off') {
+      return vscode.window.showInformationMessage(t('Enable context sharing and ocov.terminalOutput first.','情報共有をオンにし、ocov.terminalOutput を有効にしてください。'));
+    }
+    if(!item) return vscode.window.showInformationMessage(t('No failure captured. Run a command in a VS Code terminal with shell integration in this folder.','失敗したコマンドの出力がありません。このフォルダーでシェル統合が有効な VS Code ターミナルからコマンドを実行してください。'));
+    const share=t('Share with chat','会話に共有'),discard=t('Clear','消去');
+    const answer=await vscode.window.showWarningMessage(
+      `${target.session.title} · ${t('Terminal exit code','終了コード')} ${item.exitCode}`,
+      {modal:true,detail:t('Check for secrets before sharing.','共有前に機密情報がないか確認してください。')+'\n\n'+item.output},
+      ...(approved?[discard]:[share,discard]));
+    if(!answer || target!==linked || item!==failure || disposed) return;
+    approved=answer===share;
+    if(!approved) failure=undefined;
+    await schedule(sync);
   }
   const listener = web.onDidReceiveMessage(async action => {
     try {
@@ -197,6 +242,7 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
       if (action === 'reload') return schedule(refresh);
       if (action === 'usage') return refreshUsage(true);
       if (action === 'toggle') return config().update('shareActiveFile',!sharing(),vscode.ConfigurationTarget.Global);
+      if (action === 'failure') return terminalReview();
       if (action === 'choose' && linked) {
         const current=linked;
         const options=(await current.chat.list()).map(s=>({label:s.title,description:s.id,id:s.id}));
@@ -216,10 +262,19 @@ function resolveWebviewView(view: vscode.WebviewView, state:vscode.Memento) {
       }
     } catch { vscode.window.showErrorMessage(error); }
   });
-  const events=[listener,vscode.window.onDidChangeActiveTextEditor(changed),
+  const events=[listener,capture,vscode.window.onDidChangeActiveTextEditor(changed),
+    vscode.window.onDidChangeTextEditorSelection(e=>{if(e.textEditor===vscode.window.activeTextEditor && sharing()) changed();}),
+    vscode.workspace.onDidChangeTextDocument(e=>{if(e.document===vscode.window.activeTextEditor?.document && sharing()) changed();}),
+    vscode.languages.onDidChangeDiagnostics(()=>{if(sharing() && config().get('shareProblems',true)) changed();}),
     view.onDidChangeVisibility(()=>{if(view.visible) void refreshUsage(); else clearTimeout(usageTimer);}),
     vscode.workspace.onDidChangeWorkspaceFolders(changed),
-    vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('ocov')) changed();})];
+    vscode.workspace.onDidChangeConfiguration(e=>{
+      if(!e.affectsConfiguration('ocov')) return;
+      if(!sharing() || e.affectsConfiguration('ocov.terminalOutput') || !config().get('workspaceChat',true)) {
+        capture.reset();failure=undefined;approved=false;
+      }
+      changed();
+    })];
   const stop=()=>{
     if (!disposed) {
       disposed=true;

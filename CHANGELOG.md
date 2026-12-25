@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Share the primary selection (including unsaved text), cursor and workspace diagnostics by default in linked chats.
+- Review the last failed terminal command's output before sharing. Automatic sharing is opt-in.
+- Send context via local HTTP instead of command-line arguments. The context toggle clears all four integrations.
+
 ## 0.2.2
 
 - Show the most recent reply's duration, generation speed and reported USD cost below the linked chat. Expand it for recent history.

@@ -4,12 +4,16 @@ const Module=require('node:module');
 const vm=require('node:vm');
 
 test('linked webview renders reply stats without forwarding message content', async t=>{
-  let provider,receive,handler;
+  let provider,receive,handler,start,end,shared,choice;
   const listen=()=>({dispose(){}});
   const vscode={env:{language:'ja'},workspace:{isTrusted:true,
     workspaceFolders:[{uri:{scheme:'file',fsPath:'C:\\example'}}],getConfiguration:()=>({get:(k,d)=>d}),
-    onDidChangeWorkspaceFolders:listen,onDidChangeConfiguration:listen},commands:{registerCommand:listen},
-    window:{onDidChangeActiveTextEditor:listen,registerWebviewViewProvider:(id,p)=>{provider=p;return listen()}}};
+    getWorkspaceFolder:()=>({uri:{fsPath:'C:\\example'}}),
+    onDidChangeWorkspaceFolders:listen,onDidChangeConfiguration:listen,onDidChangeTextDocument:listen},commands:{registerCommand:listen},
+    languages:{getDiagnostics:()=>[],onDidChangeDiagnostics:listen},
+    window:{onDidChangeTextEditorSelection:listen,onDidStartTerminalShellExecution:f=>{start=f;return listen()},onDidEndTerminalShellExecution:f=>{end=f;return listen()},
+      showWarningMessage:async()=>choice,
+      onDidChangeActiveTextEditor:listen,registerWebviewViewProvider:(id,p)=>{provider=p;return listen()}}};
   const load=Module._load;
   t.mock.method(Module,'_load',function(id,...args){return id==='vscode'?vscode:load.call(this,id,...args)});
   const cli=require('../dist/cli');
@@ -18,7 +22,7 @@ test('linked webview renders reply stats without forwarding message content', as
   t.mock.method(cli,'linkedPage',async()=>'');
   const proto=require('../dist/workspace').WorkspaceChat.prototype;
   t.mock.method(proto,'open',async()=>({id:'ses_example',title:'test'}));
-  t.mock.method(proto,'update',async()=>{});
+  t.mock.method(proto,'update',async(_,data)=>{shared=data});
   t.mock.method(proto,'usage',async()=>({items:[{seconds:211,end:Date.now(),rate:59.4,cost:1.61,content:'private text'}]}));
   const ext=require('../dist/extension');
   ext.activate({subscriptions:[],workspaceState:{get:()=>null,update:listen}});
@@ -37,4 +41,14 @@ test('linked webview renders reply stats without forwarding message content', as
   await receive('usage');
   assert.equal(summary.textContent,'直近の回答 · 3分 31秒 · 59.4 tok/s · $1.61');
   assert.equal(details.hidden,false);
+  const execution={cwd:{scheme:'file',fsPath:'C:\\example'},async *read(){yield 'private text'}};
+  start({execution});await end({execution,exitCode:1});
+  await new Promise(resolve=>setTimeout(resolve,400));
+  assert.equal(shared.terminal,undefined);
+  await receive('failure'); // dismiss preview
+  assert.equal(shared.terminal,undefined);
+  choice='会話に共有';await receive('failure');
+  assert.deepEqual(shared.terminal,{exitCode:1,output:'private text'});
+  choice='消去';await receive('failure');
+  assert.equal(shared.terminal,undefined);
 });
