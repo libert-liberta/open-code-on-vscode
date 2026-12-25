@@ -2,7 +2,7 @@
   "name": "open-code-on-vscode",
   "displayName": "Open Code On VSCode",
   "publisher": "libert-liberta",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open the local OpenCode V2 web app in the VS Code sidebar. Unofficial Windows integration.",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -18,7 +18,9 @@
     "views": {"ocov":[{"type":"webview","id":"ocov.chat","name":"OpenCode V2"}]},
     "commands": [{"command":"ocov.open","title":"Open Code On VSCode: Open Sidebar"}],
     "configuration": {"title":"Open Code On VSCode","properties":{
-      "ocov.executable":{"type":"string","default":"","scope":"machine","description":"Absolute path to opencode.exe. Leave empty for automatic detection."}
+      "ocov.executable":{"type":"string","default":"","scope":"machine","description":"Absolute path to opencode.exe. Leave empty for automatic detection."},
+      "ocov.workspaceChat":{"type":"boolean","default":true,"scope":"application","description":"Open a linked local OpenCode session for each trusted workspace folder."},
+      "ocov.shareActiveFile":{"type":"boolean","default":true,"scope":"application","description":"Share the active editor's relative path with the linked session. Does not upload editor contents."}
     }}
   },
   "scripts": {

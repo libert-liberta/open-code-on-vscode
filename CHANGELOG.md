@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Link a chat to a trusted local workspace folder. Choose an existing chat or create a new one.
+- Share the active editor's relative path by default. Toggle sharing from the sidebar or user settings.
+
 ## 0.1.0
 
 - Open the local OpenCode V2 web app in a VS Code sidebar on Windows x64.

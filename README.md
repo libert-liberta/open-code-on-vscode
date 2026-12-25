@@ -14,9 +14,15 @@ This is an unofficial personal project. It is not affiliated with or endorsed by
 1. Install [OpenCode V2 CLI](https://opencode.ai/docs/) on Windows and check `opencode --version`. The initial release targets Windows x64, desktop VS Code 1.94+ and a local workspace. A WSL-only CLI installation is insufficient.
 2. Install [Open Code On VSCode](https://marketplace.visualstudio.com/items?itemName=libert-liberta.open-code-on-vscode) from the Marketplace or run `code --install-extension libert-liberta.open-code-on-vscode`. For a local `.vsix`, run **Extensions: Install from VSIX...** in the Command Palette and select the package.
 3. Open a trusted folder. Click the chat bubble with code brackets in the Activity Bar or run **Open Code On VSCode: Open Sidebar**.
-4. Select the intended project in OpenCode before asking for edits. The sidebar does **not** automatically follow the VS Code workspace. Widen the sidebar if needed.
+4. In 0.2.0, opening the sidebar creates or resumes a linked chat for the active local workspace folder. Check the folder, chat title and file shown above the web app. Use **Link chat** to choose an existing chat in that folder or create another. Switching tabs inside the embedded app alone does not change the link. **Reconnect** returns to the linked chat.
 
-**Reconnect** requests a fresh link. **Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the first local workspace folder, or your home directory when no folder is open.
+**Browser** opens a separate link in your default browser. **Terminal** starts the CLI in the linked folder, first local folder or home directory.
+
+## Editor context (0.2.0)
+
+With a trusted local folder, switching files shares the active editor's relative path with the linked session by default, including while the sidebar is hidden. OpenCode can read the saved file when needed. No keystrokes, unsaved buffers or automatic prompts are sent. Switching roots in a multi-root workspace switches chats. Files outside the folder, untitled editors and some sensitive names such as `.env` and `.pem` are skipped. This filter cannot identify every secret.
+
+Use **File sharing** or turn off `ocov.shareActiveFile` in User settings to stop path sharing across windows. Turn off `ocov.workspaceChat` for the original standalone web view. The integration uses OpenCode V2.6.7's experimental session instructions API. The path may reach the configured model at the next step and is visible to other clients of that session. Cleanup is attempted on unlink and shutdown. A crash may leave the previous path in the session. Disabling sharing does not erase history or restrict the agent's file access.
 
 ## Configuration and troubleshooting
 
