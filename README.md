@@ -1,5 +1,8 @@
 # Open Code On VSCode
 
+[![Visual Studio Marketplace](https://img.shields.io/badge/Marketplace-Open%20Code%20On%20VSCode-007ACC)](https://marketplace.visualstudio.com/items?itemName=libert-liberta.open-code-on-vscode)
+[![Build and test](https://github.com/libert-liberta/open-code-on-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/libert-liberta/open-code-on-vscode/actions/workflows/ci.yml)
+
 [日本語](README.ja.md) · Windows x64 · OpenCode V2 · MIT
 
 Use the OpenCode web app in the VS Code sidebar alongside your editor. This independent extension connects to the local OpenCode service through `opencode pair`. You can continue an existing session, start a chat, or open the same service in your browser without configuring a port.
@@ -9,7 +12,7 @@ This is an unofficial personal project. It is not affiliated with or endorsed by
 ## Getting started
 
 1. Install [OpenCode V2 CLI](https://opencode.ai/docs/) on Windows and check `opencode --version`. The initial release targets Windows x64, desktop VS Code 1.94+ and a local workspace. A WSL-only CLI installation is insufficient.
-2. Install **Open Code On VSCode**. For a local `.vsix`, run **Extensions: Install from VSIX...** in the Command Palette and select the package.
+2. Install [Open Code On VSCode](https://marketplace.visualstudio.com/items?itemName=libert-liberta.open-code-on-vscode) from the Marketplace or run `code --install-extension libert-liberta.open-code-on-vscode`. For a local `.vsix`, run **Extensions: Install from VSIX...** in the Command Palette and select the package.
 3. Open a trusted folder. Click the chat bubble with code brackets in the Activity Bar or run **Open Code On VSCode: Open Sidebar**.
 4. Select the intended project in OpenCode before asking for edits. The sidebar does **not** automatically follow the VS Code workspace. Widen the sidebar if needed.
 

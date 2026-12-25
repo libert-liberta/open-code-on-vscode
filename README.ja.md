@@ -1,5 +1,8 @@
 # Open Code On VSCode
 
+[![Visual Studio Marketplace](https://img.shields.io/badge/Marketplace-Open%20Code%20On%20VSCode-007ACC)](https://marketplace.visualstudio.com/items?itemName=libert-liberta.open-code-on-vscode)
+[![ビルドとテスト](https://github.com/libert-liberta/open-code-on-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/libert-liberta/open-code-on-vscode/actions/workflows/ci.yml)
+
 [English](README.md) · Windows x64 · OpenCode V2 · MIT
 
 VS Code でコードを見ながら、サイドバーで OpenCode の Web アプリを使えます。`opencode pair` でローカルの共有サービスに接続するため、ポート番号の設定は不要です。既存の会話の続きや新しいチャットを開けます。
@@ -9,7 +12,7 @@ VS Code でコードを見ながら、サイドバーで OpenCode の Web アプ
 ## はじめに
 
 1. Windows 側に [OpenCode V2 CLI](https://opencode.ai/docs/) をインストールして、`opencode --version` を確認します。初版の対象は Windows x64、デスクトップ版 VS Code 1.94 以降、ローカルの作業フォルダーです。WSL 側だけに CLI をインストールした環境には対応していません。
-2. **Open Code On VSCode** をインストールします。手元に `.vsix` がある場合はコマンドパレットの「拡張機能: VSIX からのインストール」から選択します。
+2. [Marketplace で Open Code On VSCode を開く](https://marketplace.visualstudio.com/items?itemName=libert-liberta.open-code-on-vscode)か、`code --install-extension libert-liberta.open-code-on-vscode` を実行してインストールします。手元に `.vsix` がある場合はコマンドパレットの「拡張機能: VSIX からのインストール」から選択します。
 3. 信頼できるフォルダーを開き、アクティビティバーのコード記号入りの吹き出しをクリックするか、**Open Code On VSCode: Open Sidebar** を実行します。
 4. 編集を依頼する前に OpenCode 側で対象プロジェクトを選択してください。サイドバーは VS Code の作業フォルダーに自動追従しません。表示が狭い場合はサイドバーの幅を広げてください。
 
